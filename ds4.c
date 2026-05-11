@@ -1225,6 +1225,20 @@ static void model_open(ds4_model *m, const char *path, bool metal_mapping,
     m->map = map;
     m->size = (uint64_t)st.st_size;
 
+    /* Hint the kernel that we'll access the model weights sequentially
+     * and that we need them ASAP. This significantly reduces the 
+     * time to first token and stuttering during inference on macOS. */
+#ifdef __APPLE__
+    if (madvise(m->map, m->size, MADV_SEQUENTIAL) != 0) {
+        fprintf(stderr, "ds4: warning, madvise(SEQUENTIAL) failed: %s\n",
+                strerror(errno));
+    }
+    if (madvise(m->map, m->size, MADV_WILLNEED) != 0) {
+        fprintf(stderr, "ds4: warning, madvise(WILLNEED) failed: %s\n",
+                strerror(errno));
+    }
+#endif
+
     ds4_cursor c = cursor_at(m, 0);
     uint32_t magic;
     if (!cursor_u32(&c, &magic)) ds4_die(c.error);
